@@ -107,7 +107,9 @@
 
     gl_FragColor = vec4(col, 1.0);
   }
-  <script>
+</script>
+
+<script>
 class CornerDrums {
   constructor(onVisualBeat) {
     this.ctx = null;
@@ -386,5 +388,3 @@ requestAnimationFrame(loop);
 </script>
 </body>
 </html>
-
-</script>
