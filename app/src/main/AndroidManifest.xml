@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://android.com">
+    <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
+    <application
+        android:label="OnePlus Neon Drums"
+        android:hardwareAccelerated="true">
+        <service
+            android:name=".NeonWallpaperService"
+            android:exported="true"
+            android:label="OnePlus Neon Drums"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.wallpaper"
+                android:resource="@xml/wallpaper" />
+        </service>
+    </application>
+</manifest>
