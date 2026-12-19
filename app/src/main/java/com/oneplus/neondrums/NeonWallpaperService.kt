@@ -189,8 +189,9 @@ class NeonWallpaperService : WallpaperService() {
                                 tri * exp(-t * 15.0) * 0.85
                             }
                         }
-                        buf[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
-                                            val track = AudioTrack.Builder()
+                        buf[i] = (smp.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+                    }
+                    val track = AudioTrack.Builder()
                         .setAudioAttributes(
                             AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
