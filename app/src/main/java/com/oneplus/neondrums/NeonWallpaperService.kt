@@ -3,6 +3,7 @@ package com.oneplus.neondrums
 import android.annotation.SuppressLint
 import android.app.Presentation
 import android.content.Context
+import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.os.Bundle
@@ -10,6 +11,8 @@ import android.service.wallpaper.WallpaperService
 import android.view.Display
 import android.view.MotionEvent
 import android.view.SurfaceHolder
+import android.view.View
+import android.view.WindowManager
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -83,12 +86,18 @@ class NeonWallpaperService : WallpaperService() {
         @SuppressLint("SetJavaScriptEnabled")
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
+            window?.setType(WindowManager.LayoutParams.TYPE_PRIVATE_PRESENTATION)
+            window?.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+
             webView = WebView(context).apply {
+                setBackgroundColor(Color.BLACK)
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.allowFileAccess = true
+                settings.allowContentAccess = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                setLayerType(WebView.LAYER_TYPE_HARDWARE, null)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
                 webViewClient = WebViewClient()
                 loadUrl("file:///android_asset/wallpaper.html")
             }
