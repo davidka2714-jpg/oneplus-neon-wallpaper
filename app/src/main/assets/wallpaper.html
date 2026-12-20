@@ -9,7 +9,16 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+    background: #000000;
+  }
+  #scene {
+    position: absolute;
+    inset: 0;
     background: radial-gradient(circle at 50% 45%, #160926 0%, #090410 55%, #020104 100%);
+    transition: opacity 0.8s ease;
+  }
+  #scene.blackout {
+    opacity: 0;
   }
   #bg-glow {
     position: absolute;
@@ -25,7 +34,7 @@
     max-width: 580px;
     transform: translate3d(-50%, 0, 0);
     object-fit: contain;
-    filter: drop-shadow(0 0 26px rgba(175, 55, 255, 0.45));
+    filter: drop-shadow(0 0 24px rgba(175, 55, 255, 0.4));
     pointer-events: none;
     will-change: transform;
   }
@@ -39,12 +48,15 @@
 </style>
 </head>
 <body>
-  <div id="bg-glow"></div>
-  <canvas id="back-bills"></canvas>
-  <img id="character" src="image (1)-Photoroom.png" alt="GTA 6">
-  <canvas id="front-bills"></canvas>
+  <div id="scene">
+    <div id="bg-glow"></div>
+    <canvas id="back-bills"></canvas>
+    <img id="character" src="image (1)-Photoroom.png" alt="GTA 6">
+    <canvas id="front-bills"></canvas>
+  </div>
 
 <script>
+  const scene = document.getElementById('scene');
   const character = document.getElementById('character');
   const bgGlow = document.getElementById('bg-glow');
   const backCanvas = document.getElementById('back-bills');
@@ -60,64 +72,171 @@
   window.addEventListener('resize', resize);
   resize();
 
-  // Плавный гироскоп (из Kotlin WallpaperService)
+  // Логика удержания пальца > 3 секунд для полного чёрного экрана
+  let isBlackout = false;
+  let holdTimer = null;
+  let animId = null;
+  let lastTime = performance.now();
+
+  function toggleBlackout() {
+    isBlackout = !isBlackout;
+    if (isBlackout) {
+      scene.classList.add('blackout');
+      setTimeout(() => {
+        if (isBlackout && animId) {
+          cancelAnimationFrame(animId);
+          animId = null;
+          backCtx.clearRect(0, 0, width, height);
+          frontCtx.clearRect(0, 0, width, height);
+        }
+      }, 800);
+    } else {
+      scene.classList.remove('blackout');
+      if (!animId) {
+        lastTime = performance.now();
+        animId = requestAnimationFrame(animate);
+      }
+    }
+  }
+
+  window.onHoldStart = function() {
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(toggleBlackout, 3000);
+  };
+  window.onHoldEnd = function() {
+    clearTimeout(holdTimer);
+  };
+  window.addEventListener('touchstart', window.onHoldStart, { passive: true });
+  window.addEventListener('touchend', window.onHoldEnd, { passive: true });
+
+  // Плавный гироскоп
   let targetX = 0, targetY = 0, currentX = 0, currentY = 0;
   window.updateGyro = function(roll, pitch) {
-    targetX = Math.max(-32, Math.min(32, roll * 1.1));
-    targetY = Math.max(-22, Math.min(22, (pitch + 45) * 0.65));
+    if (isBlackout) return;
+    targetX = Math.max(-30, Math.min(30, roll * 1.05));
+    targetY = Math.max(-20, Math.min(20, (pitch + 45) * 0.6));
   };
 
-  // Спрайт долларовой купюры
-  function createBillSprite() {
+  // Рисуем детализированную 100-долларовую купюру (один раз в память)
+  function createRealisticBill(folded) {
     const c = document.createElement('canvas');
-    c.width = 120; c.height = 54;
+    c.width = 180; c.height = 78;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#85bb65';
+
+    // Тень купюры
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 3;
+
+    // Бумажная основа с градиентом и сгибом посередине
+    const grad = ctx.createLinearGradient(0, 0, 180, 0);
+    if (folded) {
+      grad.addColorStop(0, '#c8d6be');
+      grad.addColorStop(0.48, '#e3ecdc');
+      grad.addColorStop(0.50, '#8ea382'); // Линия сгиба
+      grad.addColorStop(0.53, '#dce7d4');
+      grad.addColorStop(1, '#bcccb1');
+    } else {
+      grad.addColorStop(0, '#cfdec5');
+      grad.addColorStop(0.5, '#e2ecdb');
+      grad.addColorStop(1, '#c6d6bb');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(4, 4, 172, 70);
+    ctx.shadowColor = 'transparent';
+
+    // Защитная синяя лента 3D
+    ctx.fillStyle = 'rgba(70, 115, 165, 0.35)';
+    ctx.fillRect(102, 5, 7, 68);
+
+    // Внешняя и внутренняя гильоширная рамка
+    ctx.strokeStyle = '#2d4a2b';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(8, 8, 164, 62);
+    ctx.lineWidth = 0.8;
+    ctx.strokeRect(11, 11, 158, 56);
+
+    // Овал с портретом по центру
+    ctx.fillStyle = '#d3e0ca';
     ctx.beginPath();
-    ctx.roundRect(2, 2, 116, 50, 6);
+    ctx.ellipse(84, 39, 22, 27, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#2e5a27';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(7, 7, 106, 40);
-    ctx.fillStyle = '#2e5a27';
+    ctx.strokeStyle = '#2b4729';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    // Силуэт портрета Франклина
+    ctx.fillStyle = '#385436';
     ctx.beginPath();
-    ctx.arc(60, 27, 13, 0, Math.PI * 2);
+    ctx.arc(84, 32, 8, 0, Math.PI * 2); // Голова
     ctx.fill();
-    ctx.fillStyle = '#c8e6b8';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('$', 60, 28);
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText('100', 22, 17);
-    ctx.fillText('100', 98, 37);
+    ctx.beginPath();
+    ctx.ellipse(84, 52, 14, 10, 0, Math.PI, Math.PI * 2); // Плечи
+    ctx.fill();
+
+    // Печать казначейства справа и слева
+    ctx.strokeStyle = '#3d6b3b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(128, 41, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(46, 39, 8, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Номиналы 100 по углам и золотая 100
+    ctx.fillStyle = '#263f24';
+    ctx.font = 'bold 11px Georgia, serif';
+    ctx.fillText('100', 14, 21);
+    ctx.fillText('100', 145, 21);
+    ctx.fillText('100', 14, 63);
+    ctx.fillStyle = '#9c7c32'; // Золотистая цифра 100 справа снизу
+    ctx.font = 'bold 12px Georgia, serif';
+    ctx.fillText('100', 144, 63);
+
     return c;
   }
-  const billSprite = createBillSprite();
 
-  // Генерация купюр на переднем и заднем планах
-  const bills = [];
-  for (let i = 0; i < 40; i++) {
+  const flatBill = createRealisticBill(false);
+  const foldedBill = createRealisticBill(true);
+
+  // Создаём пачки по 2–3 купюры и одиночные сложенные купюры
+  const items = [];
+  const clusterCount = 14; // 14 групп = ~30 купюр без нагрузки на GPU/CPU
+
+  for (let i = 0; i < clusterCount; i++) {
     const isFront = i % 3 === 0;
-    bills.push({
-      front: isFront,
-      x: Math.random() * width,
-      y: Math.random() * height,
-      speedY: (isFront ? 1.9 : 1.1) + Math.random() * 1.4,
-      swayAmp: 18 + Math.random() * 32,
-      swayFreq: 0.015 + Math.random() * 0.02,
-      phase: Math.random() * Math.PI * 2,
-      rot: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.04,
-      flip: Math.random() * Math.PI,
-      flipSpeed: 0.03 + Math.random() * 0.04,
-      scale: (isFront ? 0.72 : 0.44) + Math.random() * 0.24
-    });
+    const countInPack = 2 + Math.floor(Math.random() * 2); // По 2–3 купюры в связке
+    const baseX = Math.random() * width;
+    const baseY = Math.random() * height;
+    const baseSpeed = (isFront ? 65 : 38) + Math.random() * 35; // Пикселей в секунду (плавно!)
+
+    for (let j = 0; j < countInPack; j++) {
+      items.push({
+        front: isFront,
+        folded: (i + j) % 2 === 0,
+        x: baseX + (j - 1) * (28 + Math.random() * 25),
+        y: baseY + (j - 1) * (20 + Math.random() * 25),
+        speedY: baseSpeed + (Math.random() - 0.5) * 10,
+        swayAmp: 16 + Math.random() * 24,
+        swayFreq: 0.9 + Math.random() * 0.7,
+        phase: Math.random() * Math.PI * 2 + j * 0.5,
+        rot: (Math.random() - 0.5) * 1.2 + j * 0.35,
+        rotSpeed: (Math.random() - 0.5) * 0.65,
+        flip: Math.random() * Math.PI,
+        flipSpeed: 1.1 + Math.random() * 0.9,
+        scale: (isFront ? 0.68 : 0.44) + Math.random() * 0.16
+      });
+    }
   }
 
-  function animate() {
-    currentX += (targetX - currentX) * 0.08;
-    currentY += (targetY - currentY) * 0.08;
+  function animate(now) {
+    if (isBlackout) return;
+    const dt = Math.min((now - lastTime) * 0.001, 0.05); // Плавный шаг времени для 165 Гц
+    lastTime = now;
+
+    currentX += (targetX - currentX) * 0.07;
+    currentY += (targetY - currentY) * 0.07;
 
     character.style.transform = `translate3d(calc(-50% + ${currentX}px), ${currentY}px, 0)`;
     bgGlow.style.transform = `translate3d(${-currentX * 0.5}px, ${-currentY * 0.5}px, 0)`;
@@ -125,32 +244,38 @@
     backCtx.clearRect(0, 0, width, height);
     frontCtx.clearRect(0, 0, width, height);
 
-    for (const b of bills) {
-      b.y += b.speedY;
-      b.phase += b.swayFreq;
-      b.rot += b.rotSpeed;
-      b.flip += b.flipSpeed;
+    for (const b of items) {
+      b.y += b.speedY * dt;
+      b.phase += b.swayFreq * dt;
+      b.rot += b.rotSpeed * dt;
+      b.flip += b.flipSpeed * dt;
 
-      const drawX = b.x + Math.sin(b.phase) * b.swayAmp + currentX * (b.front ? 1.5 : 0.4);
-      const drawY = b.y + currentY * (b.front ? 1.2 : 0.3);
+      const drawX = b.x + Math.sin(b.phase) * b.swayAmp + currentX * (b.front ? 1.4 : 0.4);
+      const drawY = b.y + currentY * (b.front ? 1.1 : 0.3);
 
-      if (b.y > height + 60) {
-        b.y = -60;
+      if (b.y > height + 80) {
+        b.y = -80 - Math.random() * 60;
         b.x = Math.random() * width;
       }
 
       const ctx = b.front ? frontCtx : backCtx;
+      const sprite = b.folded ? foldedBill : flatBill;
+      const flipScale = Math.cos(b.flip);
+
       ctx.save();
       ctx.translate(drawX, drawY);
       ctx.rotate(b.rot);
-      ctx.scale(b.scale, b.scale * Math.cos(b.flip));
-      ctx.drawImage(billSprite, -60, -27);
+      // Лёгкий изгиб при полёте
+      ctx.transform(1, b.folded ? 0.14 : 0.04, 0, 1, 0, 0);
+      ctx.scale(b.scale, b.scale * (Math.abs(flipScale) < 0.15 ? 0.15 * Math.sign(flipScale || 1) : flipScale));
+      ctx.drawImage(sprite, -90, -39);
       ctx.restore();
     }
 
-    requestAnimationFrame(animate);
+    animId = requestAnimationFrame(animate);
   }
-  animate();
+
+  animId = requestAnimationFrame(animate);
 </script>
 </body>
 </html>
