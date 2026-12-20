@@ -36,13 +36,13 @@ class NeonWallpaperService : WallpaperService() {
             override fun run() {
                 if (!isVisible) return
                 drawFrame()
-                handler.postDelayed(this, 6L) // ~165 FPS
+                handler.postDelayed(this, 12L) // Оптимально для плавности без затыка CPU
             }
         }
 
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
-            setTouchEventsEnabled(true) // Включаем отслеживание зажатия
+            setTouchEventsEnabled(true)
 
             sensorMgr = getSystemService(Context.SENSOR_SERVICE) as SensorManager
             rotationSensor = sensorMgr?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
@@ -54,7 +54,7 @@ class NeonWallpaperService : WallpaperService() {
                 settings.allowFileAccessFromFileURLs = true
                 settings.domStorageEnabled = true
                 settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                setLayerType(View.LAYER_TYPE_HARDWARE, null) // Аппаратное ускорение без нагрузки на CPU
+                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 loadUrl("file:///android_asset/wallpaper.html")
             }
         }
