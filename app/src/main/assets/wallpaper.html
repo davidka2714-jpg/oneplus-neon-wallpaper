@@ -14,29 +14,22 @@
   #scene {
     position: absolute;
     inset: 0;
-    background: radial-gradient(circle at 50% 45%, #160926 0%, #090410 55%, #020104 100%);
-    transition: opacity 0.8s ease;
+    background: radial-gradient(circle at 50% 45%, #160926 0%, #080310 60%, #000000 100%);
+    transition: opacity 0.6s ease;
   }
   #scene.blackout {
     opacity: 0;
-  }
-  #bg-glow {
-    position: absolute;
-    inset: -12%;
-    background: radial-gradient(circle at 50% 45%, rgba(168, 45, 255, 0.28), rgba(255, 45, 135, 0.12) 40%, transparent 70%);
-    will-change: transform;
   }
   #character {
     position: absolute;
     bottom: -1%;
     left: 50%;
-    width: 104%;
-    max-width: 580px;
+    width: 102%;
+    max-width: 560px;
     transform: translate3d(-50%, 0, 0);
     object-fit: contain;
-    filter: drop-shadow(0 0 24px rgba(175, 55, 255, 0.4));
     pointer-events: none;
-    will-change: transform;
+    z-index: 2;
   }
   canvas {
     position: absolute;
@@ -44,35 +37,33 @@
     width: 100%;
     height: 100%;
     pointer-events: none;
+    z-index: 3;
   }
 </style>
 </head>
 <body>
   <div id="scene">
-    <div id="bg-glow"></div>
-    <canvas id="back-bills"></canvas>
     <img id="character" src="image (1)-Photoroom.png" alt="GTA 6">
-    <canvas id="front-bills"></canvas>
+    <canvas id="bills"></canvas>
   </div>
 
 <script>
   const scene = document.getElementById('scene');
   const character = document.getElementById('character');
-  const bgGlow = document.getElementById('bg-glow');
-  const backCanvas = document.getElementById('back-bills');
-  const frontCanvas = document.getElementById('front-bills');
-  const backCtx = backCanvas.getContext('2d');
-  const frontCtx = frontCanvas.getContext('2d');
+  const canvas = document.getElementById('bills');
+  const ctx = canvas.getContext('2d', { alpha: true });
 
+  // Снижаем внутреннее разрешение канваса на 35% — FPS взлетает, визуально разницы нет
+  const RENDER_SCALE = 0.65;
   let width, height;
   function resize() {
-    width = backCanvas.width = frontCanvas.width = window.innerWidth;
-    height = backCanvas.height = frontCanvas.height = window.innerHeight;
+    width = canvas.width = Math.floor(window.innerWidth * RENDER_SCALE);
+    height = canvas.height = Math.floor(window.innerHeight * RENDER_SCALE);
   }
   window.addEventListener('resize', resize);
   resize();
 
-  // Логика удержания пальца > 3 секунд для полного чёрного экрана
+  // Удержание > 3 секунд -> чёрный OLED экран
   let isBlackout = false;
   let holdTimer = null;
   let animId = null;
@@ -86,10 +77,9 @@
         if (isBlackout && animId) {
           cancelAnimationFrame(animId);
           animId = null;
-          backCtx.clearRect(0, 0, width, height);
-          frontCtx.clearRect(0, 0, width, height);
+          ctx.clearRect(0, 0, width, height);
         }
-      }, 800);
+      }, 650);
     } else {
       scene.classList.remove('blackout');
       if (!animId) {
@@ -113,86 +103,61 @@
   let targetX = 0, targetY = 0, currentX = 0, currentY = 0;
   window.updateGyro = function(roll, pitch) {
     if (isBlackout) return;
-    targetX = Math.max(-30, Math.min(30, roll * 1.05));
-    targetY = Math.max(-20, Math.min(20, (pitch + 45) * 0.6));
+    targetX = Math.max(-24, Math.min(24, roll * 0.9));
+    targetY = Math.max(-16, Math.min(16, (pitch + 45) * 0.5));
   };
 
-  // Рисуем детализированную 100-долларовую купюру (один раз в память)
+  // Лёгкий спрайт 100$ купюры без тормозящего shadowBlur
   function createRealisticBill(folded) {
     const c = document.createElement('canvas');
-    c.width = 180; c.height = 78;
-    const ctx = c.getContext('2d');
+    c.width = 140; c.height = 60;
+    const bctx = c.getContext('2d');
 
-    // Тень купюры
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-    ctx.shadowBlur = 6;
-    ctx.shadowOffsetY = 3;
+    bctx.fillStyle = folded ? '#bfd1b4' : '#cfe0c4';
+    bctx.fillRect(2, 2, 136, 56);
 
-    // Бумажная основа с градиентом и сгибом посередине
-    const grad = ctx.createLinearGradient(0, 0, 180, 0);
     if (folded) {
-      grad.addColorStop(0, '#c8d6be');
-      grad.addColorStop(0.48, '#e3ecdc');
-      grad.addColorStop(0.50, '#8ea382'); // Линия сгиба
-      grad.addColorStop(0.53, '#dce7d4');
-      grad.addColorStop(1, '#bcccb1');
-    } else {
-      grad.addColorStop(0, '#cfdec5');
-      grad.addColorStop(0.5, '#e2ecdb');
-      grad.addColorStop(1, '#c6d6bb');
+      bctx.fillStyle = '#8fa683';
+      bctx.fillRect(68, 2, 4, 56); // Сгиб посередине
+      bctx.fillStyle = '#dce8d3';
+      bctx.fillRect(72, 2, 66, 56);
     }
-    ctx.fillStyle = grad;
-    ctx.fillRect(4, 4, 172, 70);
-    ctx.shadowColor = 'transparent';
 
-    // Защитная синяя лента 3D
-    ctx.fillStyle = 'rgba(70, 115, 165, 0.35)';
-    ctx.fillRect(102, 5, 7, 68);
+    // Синяя защитная лента
+    bctx.fillStyle = 'rgba(65, 110, 160, 0.35)';
+    bctx.fillRect(80, 3, 5, 54);
 
-    // Внешняя и внутренняя гильоширная рамка
-    ctx.strokeStyle = '#2d4a2b';
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(8, 8, 164, 62);
-    ctx.lineWidth = 0.8;
-    ctx.strokeRect(11, 11, 158, 56);
+    // Рамка
+    bctx.strokeStyle = '#2d4a2b';
+    bctx.lineWidth = 2;
+    bctx.strokeRect(5, 5, 130, 50);
 
-    // Овал с портретом по центру
-    ctx.fillStyle = '#d3e0ca';
-    ctx.beginPath();
-    ctx.ellipse(84, 39, 22, 27, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2b4729';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
+    // Овал с портретом
+    bctx.fillStyle = '#d5e2cc';
+    bctx.beginPath();
+    bctx.ellipse(66, 30, 17, 21, 0, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.strokeStyle = '#2b4729';
+    bctx.lineWidth = 1.5;
+    bctx.stroke();
 
-    // Силуэт портрета Франклина
-    ctx.fillStyle = '#385436';
-    ctx.beginPath();
-    ctx.arc(84, 32, 8, 0, Math.PI * 2); // Голова
-    ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(84, 52, 14, 10, 0, Math.PI, Math.PI * 2); // Плечи
-    ctx.fill();
+    // Силуэт Франклина
+    bctx.fillStyle = '#385436';
+    bctx.beginPath();
+    bctx.arc(66, 24, 6, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.beginPath();
+    bctx.ellipse(66, 40, 11, 8, 0, Math.PI, Math.PI * 2);
+    bctx.fill();
 
-    // Печать казначейства справа и слева
-    ctx.strokeStyle = '#3d6b3b';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(128, 41, 9, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(46, 39, 8, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Номиналы 100 по углам и золотая 100
-    ctx.fillStyle = '#263f24';
-    ctx.font = 'bold 11px Georgia, serif';
-    ctx.fillText('100', 14, 21);
-    ctx.fillText('100', 145, 21);
-    ctx.fillText('100', 14, 63);
-    ctx.fillStyle = '#9c7c32'; // Золотистая цифра 100 справа снизу
-    ctx.font = 'bold 12px Georgia, serif';
-    ctx.fillText('100', 144, 63);
+    // Номиналы 100
+    bctx.fillStyle = '#263f24';
+    bctx.font = 'bold 10px sans-serif';
+    bctx.fillText('100', 10, 16);
+    bctx.fillText('100', 112, 16);
+    bctx.fillText('100', 10, 49);
+    bctx.fillStyle = '#9c7c32';
+    bctx.fillText('100', 112, 49);
 
     return c;
   }
@@ -200,75 +165,66 @@
   const flatBill = createRealisticBill(false);
   const foldedBill = createRealisticBill(true);
 
-  // Создаём пачки по 2–3 купюры и одиночные сложенные купюры
+  // Пачки по 2–3 купюры (24 купюры всего — идеально плавно и без перегруза)
   const items = [];
-  const clusterCount = 14; // 14 групп = ~30 купюр без нагрузки на GPU/CPU
-
-  for (let i = 0; i < clusterCount; i++) {
-    const isFront = i % 3 === 0;
-    const countInPack = 2 + Math.floor(Math.random() * 2); // По 2–3 купюры в связке
+  for (let i = 0; i < 10; i++) {
+    const countInPack = 2 + (i % 2); // По 2–3 купюры в связке
     const baseX = Math.random() * width;
     const baseY = Math.random() * height;
-    const baseSpeed = (isFront ? 65 : 38) + Math.random() * 35; // Пикселей в секунду (плавно!)
+    const baseSpeed = (32 + Math.random() * 24) * RENDER_SCALE;
 
     for (let j = 0; j < countInPack; j++) {
       items.push({
-        front: isFront,
         folded: (i + j) % 2 === 0,
-        x: baseX + (j - 1) * (28 + Math.random() * 25),
-        y: baseY + (j - 1) * (20 + Math.random() * 25),
-        speedY: baseSpeed + (Math.random() - 0.5) * 10,
-        swayAmp: 16 + Math.random() * 24,
-        swayFreq: 0.9 + Math.random() * 0.7,
+        x: baseX + (j - 1) * (22 + Math.random() * 18),
+        y: baseY + (j - 1) * (16 + Math.random() * 18),
+        speedY: baseSpeed + (Math.random() - 0.5) * 6,
+        swayAmp: (12 + Math.random() * 18) * RENDER_SCALE,
+        swayFreq: 0.9 + Math.random() * 0.6,
         phase: Math.random() * Math.PI * 2 + j * 0.5,
-        rot: (Math.random() - 0.5) * 1.2 + j * 0.35,
-        rotSpeed: (Math.random() - 0.5) * 0.65,
+        rot: (Math.random() - 0.5) * 1.1 + j * 0.3,
+        rotSpeed: (Math.random() - 0.5) * 0.55,
         flip: Math.random() * Math.PI,
-        flipSpeed: 1.1 + Math.random() * 0.9,
-        scale: (isFront ? 0.68 : 0.44) + Math.random() * 0.16
+        flipSpeed: 1.0 + Math.random() * 0.8,
+        scale: (0.55 + Math.random() * 0.22) * RENDER_SCALE
       });
     }
   }
 
   function animate(now) {
     if (isBlackout) return;
-    const dt = Math.min((now - lastTime) * 0.001, 0.05); // Плавный шаг времени для 165 Гц
+    const dt = Math.min((now - lastTime) * 0.001, 0.05);
     lastTime = now;
 
-    currentX += (targetX - currentX) * 0.07;
-    currentY += (targetY - currentY) * 0.07;
+    currentX += (targetX - currentX) * 0.08;
+    currentY += (targetY - currentY) * 0.08;
 
     character.style.transform = `translate3d(calc(-50% + ${currentX}px), ${currentY}px, 0)`;
-    bgGlow.style.transform = `translate3d(${-currentX * 0.5}px, ${-currentY * 0.5}px, 0)`;
 
-    backCtx.clearRect(0, 0, width, height);
-    frontCtx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, width, height);
 
-    for (const b of items) {
+    for (let i = 0; i < items.length; i++) {
+      const b = items[i];
       b.y += b.speedY * dt;
       b.phase += b.swayFreq * dt;
       b.rot += b.rotSpeed * dt;
       b.flip += b.flipSpeed * dt;
 
-      const drawX = b.x + Math.sin(b.phase) * b.swayAmp + currentX * (b.front ? 1.4 : 0.4);
-      const drawY = b.y + currentY * (b.front ? 1.1 : 0.3);
-
-      if (b.y > height + 80) {
-        b.y = -80 - Math.random() * 60;
+      if (b.y > height + 50) {
+        b.y = -50 - Math.random() * 40;
         b.x = Math.random() * width;
       }
 
-      const ctx = b.front ? frontCtx : backCtx;
-      const sprite = b.folded ? foldedBill : flatBill;
+      const drawX = b.x + Math.sin(b.phase) * b.swayAmp + currentX * 0.8;
+      const drawY = b.y + currentY * 0.6;
       const flipScale = Math.cos(b.flip);
 
       ctx.save();
       ctx.translate(drawX, drawY);
       ctx.rotate(b.rot);
-      // Лёгкий изгиб при полёте
-      ctx.transform(1, b.folded ? 0.14 : 0.04, 0, 1, 0, 0);
-      ctx.scale(b.scale, b.scale * (Math.abs(flipScale) < 0.15 ? 0.15 * Math.sign(flipScale || 1) : flipScale));
-      ctx.drawImage(sprite, -90, -39);
+      ctx.transform(1, b.folded ? 0.14 : 0.03, 0, 1, 0, 0);
+      ctx.scale(b.scale, b.scale * (Math.abs(flipScale) < 0.16 ? 0.16 * Math.sign(flipScale || 1) : flipScale));
+      ctx.drawImage(b.folded ? foldedBill : flatBill, -70, -30);
       ctx.restore();
     }
 
