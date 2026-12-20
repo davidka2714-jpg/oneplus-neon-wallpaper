@@ -9,6 +9,7 @@ import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
 import android.service.wallpaper.WallpaperService
+import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.View
 import android.webkit.WebSettings
@@ -41,6 +42,8 @@ class NeonWallpaperService : WallpaperService() {
 
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
+            setTouchEventsEnabled(true) // Включаем отслеживание зажатия
+
             sensorMgr = getSystemService(Context.SENSOR_SERVICE) as SensorManager
             rotationSensor = sensorMgr?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
                 ?: sensorMgr?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -48,11 +51,24 @@ class NeonWallpaperService : WallpaperService() {
             webView = WebView(applicationContext).apply {
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = true
+                settings.allowFileAccessFromFileURLs = true
                 settings.domStorageEnabled = true
                 settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null) // Аппаратное ускорение без нагрузки на CPU
                 loadUrl("file:///android_asset/wallpaper.html")
             }
+        }
+
+        override fun onTouchEvent(event: MotionEvent) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    webView?.evaluateJavascript("if(window.onHoldStart) window.onHoldStart();", null)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    webView?.evaluateJavascript("if(window.onHoldEnd) window.onHoldEnd();", null)
+                }
+            }
+            super.onTouchEvent(event)
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -114,18 +130,12 @@ class NeonWallpaperService : WallpaperService() {
                     SensorManager.getOrientation(rotationMatrix, orientationAngles)
                     val pitch = Math.toDegrees(orientationAngles[1].toDouble()).toFloat()
                     val roll = Math.toDegrees(orientationAngles[2].toDouble()).toFloat()
-                    webView?.evaluateJavascript(
-                        "if(window.updateGyro){window.updateGyro($roll, $pitch);}",
-                        null
-                    )
+                    webView?.evaluateJavascript("if(window.updateGyro){window.updateGyro($roll, $pitch);}", null)
                 }
                 Sensor.TYPE_ACCELEROMETER -> {
                     val roll = (-e.values[0] * 4.5f)
                     val pitch = ((e.values[1] - 4.5f) * 4.5f) - 45f
-                    webView?.evaluateJavascript(
-                        "if(window.updateGyro){window.updateGyro($roll, $pitch);}",
-                        null
-                    )
+                    webView?.evaluateJavascript("if(window.updateGyro){window.updateGyro($roll, $pitch);}", null)
                 }
             }
         }
